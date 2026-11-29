@@ -1389,6 +1389,8 @@ if (KEYBINDS_ENABLED) {
 //   j / k  → half-viewport scroll (except photo-single pages, which own j/k
 //            for prev/next nav in photo-single.js, and the videos grid, which
 //            owns j/k for prev/next video snap in videos.js)
+//   g g    → top, G → bottom (vim-style page jumps; inert on /, where g is
+//            the GitHub shortcut in home.js)
 //   (Homepage shortcuts live in home.js, loaded only on /.)
 //
 // Coexists with page handlers via two deliberate mechanisms:
@@ -1416,6 +1418,11 @@ if (KEYBINDS_ENABLED) {
   function isVideosGrid() {
     const p = pathName();
     return p === "/videos/" || p === "/videos/index.html";
+  }
+
+  function isHomePage() {
+    const p = pathName();
+    return p === "/" || p === "/index.html";
   }
 
   // The grid search input the user is currently typing in, if any.
@@ -1514,6 +1521,57 @@ if (KEYBINDS_ENABLED) {
     e.preventDefault();
     window.scrollBy(0, key === "j" ? delta : -delta);
   });
+
+  // g g → top, Shift+G → bottom (vim-style). The first g arms the chord for
+  // a moment and is swallowed (no lone-g action), the second g jumps to the
+  // top; Shift+G jumps to the bottom immediately. Any other key or a short
+  // timeout disarms, so a stray g never hijacks a later press. Home is
+  // skipped: g is the GitHub shortcut there (home.js) and it owns the key.
+  // Instant jumps, matching j/k (the site has no scroll-behavior:smooth).
+  let gArmed = false;
+  let gTimer = 0;
+  const disarmG = () => {
+    gArmed = false;
+    if (gTimer) {
+      clearTimeout(gTimer);
+      gTimer = 0;
+    }
+  };
+
+  onKey("g", (e) => {
+    // Held-key repeat would fire g g from a single long press.
+    if (e.repeat || isHomePage()) {
+      return;
+    }
+    e.preventDefault();
+    if (e.shiftKey) {
+      disarmG();
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return;
+    }
+    if (gArmed) {
+      disarmG();
+      window.scrollTo(0, 0);
+      return;
+    }
+    gArmed = true;
+    gTimer = setTimeout(disarmG, 1000);
+  });
+
+  if (KEYBINDS_ENABLED) {
+    // Disarm on any other key so "g" then "j" (or any stray press) doesn't
+    // leave the chord waiting for a second g. Modifier combos are ignored,
+    // like digitSequence (Ctrl+C shouldn't cancel a half-typed chord).
+    document.addEventListener("keydown", (e) => {
+      if (!gArmed || hasModifier(e)) {
+        return;
+      }
+      if (normalizeKey(e) !== "g") {
+        disarmG();
+      }
+    });
+    window.addEventListener("blur", disarmG);
+  }
 
   // ? — toggle a minimal hint overlay. Badges are derived from the hint
   // titles this site already maintains (a trailing "(x)" group, or several
